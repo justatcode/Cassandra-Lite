@@ -1,0 +1,31 @@
+[project]
+name = "host-monitor"
+version = "0.1.0"
+description = "A small REST API for host metrics and threshold alerts"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "psutil>=6,<8",
+    "uvicorn>=0.34,<1",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "httpx2>=0.1",
+    "pytest>=8",
+    "ruff>=0.9",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
