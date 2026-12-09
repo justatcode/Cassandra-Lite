@@ -1,0 +1,33 @@
+package com.example.hostmonitor;
+
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+    @ExceptionHandler(MetricsUnavailableException.class)
+    public ResponseEntity<Map<String, String>> metricsUnavailable(
+            MetricsUnavailableException exception) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidThresholdException.class)
+    public ResponseEntity<Map<String, String>> invalidThreshold(
+            InvalidThresholdException exception) {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> invalidJson() {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, "request body must be valid JSON");
+    }
+
+    private static ResponseEntity<Map<String, String>> error(HttpStatus status, String detail) {
+        return ResponseEntity.status(status).body(Map.of("detail", detail));
+    }
+}
