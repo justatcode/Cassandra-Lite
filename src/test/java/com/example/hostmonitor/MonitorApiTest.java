@@ -84,6 +84,34 @@ class MonitorApiTest {
     }
 
     @Test
+    void readsReadOnlyPagedProcessDetails() throws Exception {
+        mockMvc.perform(get("/api/v1/processes").param("offset", "1").param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offset").value(1))
+                .andExpect(jsonPath("$.limit").value(1))
+                .andExpect(jsonPath("$.has_more").value(false))
+                .andExpect(jsonPath("$.processes[0].process_id").value(456))
+                .andExpect(jsonPath("$.processes[0].parent_process_id").value(123))
+                .andExpect(jsonPath("$.processes[0].name").value("worker"))
+                .andExpect(jsonPath("$.processes[0].state").value("RUNNING"))
+                .andExpect(jsonPath("$.processes[0].resident_memory_bytes").value(4096))
+                .andExpect(jsonPath("$.processes[0].virtual_memory_bytes").value(8192))
+                .andExpect(jsonPath("$.processes[0].uptime_millis").value(12000))
+                .andExpect(jsonPath("$.processes[0].bitness").value(64));
+    }
+
+    @Test
+    void rejectsProcessQueriesOutsideSafeBounds() throws Exception {
+        mockMvc.perform(get("/api/v1/processes").param("limit", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("limit must be between 1 and 100"));
+
+        mockMvc.perform(get("/api/v1/processes").param("offset", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("offset must be between 0 and 10000"));
+    }
+
+    @Test
     void reportsActiveAlertsAndAllowsPartialThresholdUpdates() throws Exception {
         mockMvc.perform(get("/api/v1/alerts"))
                 .andExpect(status().isOk())
@@ -132,6 +160,18 @@ class MonitorApiTest {
         @Primary
         MetricsCollector fixedMetricsCollector() {
             return () -> SAMPLE;
+        }
+
+        @Bean
+        @Primary
+        ProcessCollector fixedProcessCollector() {
+            List<HostProcess> processes = List.of(
+                    new HostProcess(123, 1, "parent", "SLEEPING", 2, 2048, 4096, 24000, 64),
+                    new HostProcess(456, 123, "worker", "RUNNING", 4, 4096, 8192, 12000, 64));
+            return (offset, limit) -> {
+                List<HostProcess> page = processes.stream().skip(offset).limit(limit).toList();
+                return new HostProcessPage(offset, limit, offset + limit < processes.size(), page);
+            };
         }
     }
 }

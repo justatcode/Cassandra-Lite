@@ -22,6 +22,12 @@ public class ApiExceptionHandler {
         return error(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage());
     }
 
+    @ExceptionHandler(InvalidProcessQueryException.class)
+    public ResponseEntity<Map<String, String>> invalidProcessQuery(
+            InvalidProcessQueryException exception) {
+        return error(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, String>> invalidJson() {
         return error(HttpStatus.UNPROCESSABLE_ENTITY, "request body must be valid JSON");

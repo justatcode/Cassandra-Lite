@@ -37,6 +37,19 @@ Read active alerts:
 curl http://127.0.0.1:8080/api/v1/alerts
 ```
 
+Read process details. Results are sorted by process ID; `offset` and `limit`
+allow paging (`limit` defaults to 50 and is capped at 100):
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/processes?offset=0&limit=50'
+```
+
+The response includes process IDs, parent IDs, names, state, thread count,
+resident and virtual memory, uptime, bitness, and a `has_more` flag. It
+intentionally excludes command lines, executable paths, environment variables,
+and usernames. Keep this endpoint on loopback because process metadata can
+still reveal information about the host.
+
 Read the thresholds:
 
 ```sh
