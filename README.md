@@ -50,6 +50,26 @@ intentionally excludes command lines, executable paths, environment variables,
 and usernames. Keep this endpoint on loopback because process metadata can
 still reveal information about the host.
 
+Request normal termination of a process:
+
+```sh
+export PROCESS_CONTROL_TOKEN="$(openssl rand -hex 32)"
+mvn spring-boot:run
+```
+
+In another terminal, send the token with a `POST` request:
+
+```sh
+curl -X POST http://127.0.0.1:8080/api/v1/processes/1234/stop \
+  -H "Authorization: Bearer $PROCESS_CONTROL_TOKEN"
+```
+
+Process control stays disabled unless `PROCESS_CONTROL_TOKEN` contains at least
+32 characters. The endpoint refuses to stop PID 1 or the monitor itself and
+only requests normal termination when the platform supports it. It never
+forces termination, and a successful response means the request was sent, not
+that the process has exited. The operating system may deny access.
+
 Read the thresholds:
 
 ```sh

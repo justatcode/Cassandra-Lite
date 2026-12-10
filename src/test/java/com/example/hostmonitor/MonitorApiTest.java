@@ -1,10 +1,13 @@
 package com.example.hostmonitor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
@@ -21,10 +24,15 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "monitor.interval-seconds=3600")
+@SpringBootTest(properties = {
+    "monitor.interval-seconds=3600",
+    "monitor.process-control-token=0123456789abcdef0123456789abcdef"
+})
 @AutoConfigureMockMvc
 @Import(MonitorApiTest.FixedMetricsConfiguration.class)
 class MonitorApiTest {
@@ -112,6 +120,46 @@ class MonitorApiTest {
     }
 
     @Test
+    void requiresBearerTokenAndRequestsNormalTermination() throws Exception {
+        mockMvc.perform(post("/api/v1/processes/4242/stop"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+
+        mockMvc.perform(post("/api/v1/processes/4242/stop")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer incorrect-token"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/processes/4242/stop")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer 0123456789abcdef0123456789abcdef"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.process_id").value(4242))
+                .andExpect(jsonPath("$.status").value("termination_requested"));
+    }
+
+    @Test
+    void refusesToStopPidOneOrTheMonitorProcess() throws Exception {
+        String token = "Bearer 0123456789abcdef0123456789abcdef";
+        mockMvc.perform(post("/api/v1/processes/1/stop")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/processes/" + ProcessHandle.current().pid() + "/stop")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void disablesProcessControlWithoutAConfiguredToken() {
+        ProcessControlService service = new ProcessControlService("", processId -> {
+            throw new AssertionError("disabled process control must not reach the terminator");
+        });
+
+        assertThatThrownBy(() -> service.stop(4242, "Bearer token"))
+                .isInstanceOfSatisfying(ProcessControlException.class, exception ->
+                        assertThat(exception.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    @Test
     void reportsActiveAlertsAndAllowsPartialThresholdUpdates() throws Exception {
         mockMvc.perform(get("/api/v1/alerts"))
                 .andExpect(status().isOk())
@@ -172,6 +220,12 @@ class MonitorApiTest {
                 List<HostProcess> page = processes.stream().skip(offset).limit(limit).toList();
                 return new HostProcessPage(offset, limit, offset + limit < processes.size(), page);
             };
+        }
+
+        @Bean
+        @Primary
+        ProcessTerminator fixedProcessTerminator() {
+            return processId -> new ProcessStopResult(processId, "termination_requested");
         }
     }
 }
