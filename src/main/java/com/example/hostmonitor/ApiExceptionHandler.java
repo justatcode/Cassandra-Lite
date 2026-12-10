@@ -2,6 +2,7 @@ package com.example.hostmonitor;
 
 import java.util.Map;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -26,6 +27,16 @@ public class ApiExceptionHandler {
     public ResponseEntity<Map<String, String>> invalidProcessQuery(
             InvalidProcessQueryException exception) {
         return error(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(ProcessControlException.class)
+    public ResponseEntity<Map<String, String>> processControlError(
+            ProcessControlException exception) {
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(exception.status());
+        if (exception.status() == HttpStatus.UNAUTHORIZED) {
+            response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
+        return response.body(Map.of("detail", exception.getMessage()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
