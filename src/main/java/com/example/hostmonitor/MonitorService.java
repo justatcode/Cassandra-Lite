@@ -23,12 +23,15 @@ public class MonitorService {
             Set.of("cpu_percent", "memory_percent", "disk_percent", "swap_percent");
 
     private final MetricsCollector collector;
+    private final AlertRepository alertRepository; // Added for Cassandra storage
     private final AtomicReference<Metrics> metrics = new AtomicReference<>();
     private final AtomicReference<Thresholds> thresholds =
             new AtomicReference<>(Thresholds.defaults());
 
-    public MonitorService(MetricsCollector collector) {
+    // Updated constructor to inject AlertRepository
+    public MonitorService(MetricsCollector collector, AlertRepository alertRepository) {
         this.collector = collector;
+        this.alertRepository = alertRepository;
     }
 
     @PostConstruct
@@ -69,7 +72,7 @@ public class MonitorService {
         double disk = current.diskPercent();
         double swap = current.swapPercent();
 
-        Iterator<Map.Entry<String, JsonNode>> fields = patch.fields();
+         Iterator<Map.Entry<String, JsonNode>> fields = patch.properties().iterator();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> field = fields.next();
             String name = field.getKey();
@@ -104,6 +107,7 @@ public class MonitorService {
         Metrics currentMetrics = latestMetrics();
         Thresholds currentThresholds = thresholds.get();
         List<Alert> alerts = new ArrayList<>();
+        
         addAlert(alerts, "cpu_percent", currentMetrics.cpuPercent(),
                 currentThresholds.cpuPercent(), "CPU");
         addAlert(alerts, "memory_percent", currentMetrics.memoryPercent(),
@@ -112,6 +116,16 @@ public class MonitorService {
                 currentThresholds.diskPercent(), "Disk");
         addAlert(alerts, "swap_percent", currentMetrics.swapPercent(),
                 currentThresholds.swapPercent(), "Swap");
+
+        // Automatically save each generated alert into Cassandra
+        for (Alert alert : alerts) {
+            try {
+                alertRepository.save(AlertEntity.from(alert));
+            } catch (Exception e) {
+                LOGGER.log(Level.WARNING, "Failed to save alert to Cassandra", e);
+            }
+        }
+
         return alerts;
     }
 

@@ -18,11 +18,15 @@
     <description>A small REST API for host metrics and threshold alerts</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>17</java.version>
         <oshi.version>6.8.3</oshi.version>
     </properties>
 
     <dependencies>
+  <dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-data-cassandra</artifactId>
+</dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

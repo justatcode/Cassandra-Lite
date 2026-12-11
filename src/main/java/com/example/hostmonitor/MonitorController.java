@@ -14,9 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class MonitorController {
     private final MonitorService monitorService;
+    private final AlertRepository alertRepository;
 
-    public MonitorController(MonitorService monitorService) {
+    public MonitorController(MonitorService monitorService, AlertRepository alertRepository) {
         this.monitorService = monitorService;
+         this.alertRepository = alertRepository;
     }
 
     @GetMapping("/metrics")
@@ -38,4 +40,9 @@ public class MonitorController {
     public Thresholds updateConfig(@RequestBody JsonNode patch) {
         return monitorService.updateThresholds(patch);
     }
+
+    @GetMapping("/alerts/history")
+public List<AlertEntity> readCassandraAlerts() {
+    return alertRepository.findAll();
+}
 }
