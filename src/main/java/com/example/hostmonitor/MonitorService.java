@@ -2,6 +2,7 @@ package com.example.hostmonitor;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,15 +24,15 @@ public class MonitorService {
             Set.of("cpu_percent", "memory_percent", "disk_percent", "swap_percent");
 
     private final MetricsCollector collector;
-    private final AlertRepository alertRepository; // Added for Cassandra storage
+    private final AlertEventSink alertEventSink;
     private final AtomicReference<Metrics> metrics = new AtomicReference<>();
     private final AtomicReference<Thresholds> thresholds =
             new AtomicReference<>(Thresholds.defaults());
+    private Map<String, Alert> previousAlerts = Map.of();
 
-    // Updated constructor to inject AlertRepository
-    public MonitorService(MetricsCollector collector, AlertRepository alertRepository) {
+    public MonitorService(MetricsCollector collector, AlertEventSink alertEventSink) {
         this.collector = collector;
-        this.alertRepository = alertRepository;
+        this.alertEventSink = alertEventSink;
     }
 
     @PostConstruct
@@ -40,9 +41,13 @@ public class MonitorService {
     }
 
     @Scheduled(fixedDelayString = "${monitor.interval-seconds:5}", timeUnit = TimeUnit.SECONDS)
-    public void sampleNow() {
+    public synchronized void sampleNow() {
         try {
-            metrics.set(collector.collect());
+            Metrics currentMetrics = collector.collect();
+            Thresholds currentThresholds = thresholds.get();
+            List<Alert> alerts = evaluateAlerts(currentMetrics, currentThresholds);
+            metrics.set(currentMetrics);
+            recordAlertTransitions(currentMetrics, alerts, currentThresholds);
         } catch (RuntimeException exception) {
             metrics.set(null);
             LOGGER.log(Level.WARNING, "Could not collect host metrics", exception);
@@ -72,7 +77,7 @@ public class MonitorService {
         double disk = current.diskPercent();
         double swap = current.swapPercent();
 
-         Iterator<Map.Entry<String, JsonNode>> fields = patch.properties().iterator();
+        Iterator<Map.Entry<String, JsonNode>> fields = patch.properties().iterator();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> field = fields.next();
             String name = field.getKey();
@@ -105,28 +110,73 @@ public class MonitorService {
 
     public List<Alert> activeAlerts() {
         Metrics currentMetrics = latestMetrics();
-        Thresholds currentThresholds = thresholds.get();
-        List<Alert> alerts = new ArrayList<>();
-        
-        addAlert(alerts, "cpu_percent", currentMetrics.cpuPercent(),
-                currentThresholds.cpuPercent(), "CPU");
-        addAlert(alerts, "memory_percent", currentMetrics.memoryPercent(),
-                currentThresholds.memoryPercent(), "Memory");
-        addAlert(alerts, "disk_percent", currentMetrics.diskPercent(),
-                currentThresholds.diskPercent(), "Disk");
-        addAlert(alerts, "swap_percent", currentMetrics.swapPercent(),
-                currentThresholds.swapPercent(), "Swap");
+        return evaluateAlerts(currentMetrics, thresholds.get());
+    }
 
-        // Automatically save each generated alert into Cassandra
-        for (Alert alert : alerts) {
-            try {
-                alertRepository.save(AlertEntity.from(alert));
-            } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Failed to save alert to Cassandra", e);
+    private void recordAlertTransitions(
+            Metrics currentMetrics, List<Alert> currentAlerts, Thresholds currentThresholds) {
+        Map<String, Alert> currentByMetric = new LinkedHashMap<>();
+        for (Alert alert : currentAlerts) {
+            currentByMetric.put(alert.metric(), alert);
+        }
+
+        List<AlertEvent> events = new ArrayList<>();
+        for (Map.Entry<String, Alert> entry : previousAlerts.entrySet()) {
+            Alert current = currentByMetric.get(entry.getKey());
+            Alert previous = entry.getValue();
+            if (current == null) {
+                events.add(AlertEvent.resolved(
+                        currentMetrics.timestamp(),
+                        previous,
+                        currentMetricsValue(currentMetrics, entry.getKey()),
+                        thresholdFor(currentThresholds, entry.getKey())));
+            }
+        }
+        for (Alert current : currentAlerts) {
+            Alert previous = previousAlerts.get(current.metric());
+            if (previous == null) {
+                events.add(AlertEvent.triggered(currentMetrics.timestamp(), current));
             }
         }
 
-        return alerts;
+        previousAlerts = currentByMetric;
+        if (!events.isEmpty()) {
+            try {
+                alertEventSink.record(List.copyOf(events));
+            } catch (RuntimeException exception) {
+                LOGGER.log(Level.SEVERE, "Could not queue alert history events", exception);
+            }
+        }
+    }
+
+    private static List<Alert> evaluateAlerts(Metrics metrics, Thresholds thresholds) {
+        List<Alert> alerts = new ArrayList<>();
+        addAlert(alerts, "cpu_percent", metrics.cpuPercent(), thresholds.cpuPercent(), "CPU");
+        addAlert(alerts, "memory_percent", metrics.memoryPercent(),
+                thresholds.memoryPercent(), "Memory");
+        addAlert(alerts, "disk_percent", metrics.diskPercent(), thresholds.diskPercent(), "Disk");
+        addAlert(alerts, "swap_percent", metrics.swapPercent(), thresholds.swapPercent(), "Swap");
+        return List.copyOf(alerts);
+    }
+
+    private static double currentMetricsValue(Metrics metrics, String metric) {
+        return switch (metric) {
+            case "cpu_percent" -> metrics.cpuPercent();
+            case "memory_percent" -> metrics.memoryPercent();
+            case "disk_percent" -> metrics.diskPercent();
+            case "swap_percent" -> metrics.swapPercent();
+            default -> throw new IllegalArgumentException("unknown alert metric: " + metric);
+        };
+    }
+
+    private static double thresholdFor(Thresholds thresholds, String metric) {
+        return switch (metric) {
+            case "cpu_percent" -> thresholds.cpuPercent();
+            case "memory_percent" -> thresholds.memoryPercent();
+            case "disk_percent" -> thresholds.diskPercent();
+            case "swap_percent" -> thresholds.swapPercent();
+            default -> throw new IllegalArgumentException("unknown alert metric: " + metric);
+        };
     }
 
     private static void addAlert(

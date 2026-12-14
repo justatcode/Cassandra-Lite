@@ -3,6 +3,11 @@ package com.example.hostmonitor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,7 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -21,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -62,8 +70,17 @@ class MonitorApiTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @MockitoBean
+    private CassandraAlertEventStore alertEventStore;
+
     @BeforeEach
     void resetThresholds() throws Exception {
+        reset(alertEventStore);
+        when(alertEventStore.read(
+                org.mockito.ArgumentMatchers.any(LocalDate.class),
+                nullable(UUID.class),
+                anyInt()))
+                .thenReturn(List.of());
         monitorService.updateThresholds(objectMapper.readTree(
                 """
                 {
@@ -181,6 +198,48 @@ class MonitorApiTest {
     }
 
     @Test
+    void readsPagedAlertHistoryAndActiveAlertReadsDoNotWrite() throws Exception {
+        AlertEvent newest = historyEvent("2026-01-01T00:00:02Z");
+        AlertEvent older = historyEvent("2026-01-01T00:00:01Z");
+        when(alertEventStore.read(LocalDate.parse("2026-01-01"), null, 2))
+                .thenReturn(List.of(newest, older));
+
+        mockMvc.perform(get("/api/v1/alerts/history")
+                        .param("date", "2026-01-01")
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.date").value("2026-01-01"))
+                .andExpect(jsonPath("$.limit").value(1))
+                .andExpect(jsonPath("$.has_more").value(true))
+                .andExpect(jsonPath("$.next_cursor").value(newest.eventId().toString()))
+                .andExpect(jsonPath("$.events[0].event_type").value("TRIGGERED"));
+        verify(alertEventStore).read(LocalDate.parse("2026-01-01"), null, 2);
+
+        mockMvc.perform(get("/api/v1/alerts"))
+                .andExpect(status().isOk());
+        verify(alertEventStore).read(LocalDate.parse("2026-01-01"), null, 2);
+    }
+
+    @Test
+    void rejectsInvalidHistoryQueriesAndReportsStoreOutages() throws Exception {
+        mockMvc.perform(get("/api/v1/alerts/history").param("limit", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("limit must be between 1 and 100"));
+        mockMvc.perform(get("/api/v1/alerts/history").param("date", "not-a-date"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("date must use YYYY-MM-DD format"));
+
+        when(alertEventStore.read(
+                org.mockito.ArgumentMatchers.any(LocalDate.class),
+                nullable(UUID.class),
+                anyInt()))
+                .thenThrow(new IllegalStateException("test database outage"));
+        mockMvc.perform(get("/api/v1/alerts/history"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("Cassandra alert history is unavailable"));
+    }
+
+    @Test
     void rejectsInvalidThresholdUpdatesWithoutChangingConfig() throws Exception {
         mockMvc.perform(patch("/api/v1/config")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -200,6 +259,12 @@ class MonitorApiTest {
     void hasNoNotificationsEndpoint() throws Exception {
         mockMvc.perform(get("/api/v1/notifications"))
                 .andExpect(status().isNotFound());
+    }
+
+    private static AlertEvent historyEvent(String timestamp) {
+        return AlertEvent.triggered(
+                Instant.parse(timestamp),
+                new Alert("cpu_percent", 90, 85, "warning", "CPU is high"));
     }
 
     @TestConfiguration(proxyBeanMethods = false)

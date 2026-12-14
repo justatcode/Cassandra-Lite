@@ -29,6 +29,18 @@ public class ApiExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
+    @ExceptionHandler(InvalidHistoryQueryException.class)
+    public ResponseEntity<Map<String, String>> invalidHistoryQuery(
+            InvalidHistoryQueryException exception) {
+        return error(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(AlertHistoryUnavailableException.class)
+    public ResponseEntity<Map<String, String>> alertHistoryUnavailable(
+            AlertHistoryUnavailableException exception) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
     @ExceptionHandler(ProcessControlException.class)
     public ResponseEntity<Map<String, String>> processControlError(
             ProcessControlException exception) {

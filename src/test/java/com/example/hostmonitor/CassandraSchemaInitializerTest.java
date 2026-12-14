@@ -17,7 +17,7 @@ import org.springframework.core.io.ClassPathResource;
 
 class CassandraSchemaInitializerTest {
     @Test
-    void bundledSchemaCreatesTheConfiguredKeyspaceAndAlertsTable() throws IOException {
+    void bundledSchemaCreatesTheConfiguredKeyspaceAndHistoryTables() throws IOException {
         String schema = new String(
                 new ClassPathResource("db/cassandra/schema.cql")
                         .getInputStream()
@@ -27,7 +27,7 @@ class CassandraSchemaInitializerTest {
         List<String> statements =
                 CassandraSchemaInitializer.schemaStatements(schema, "monitor_test");
 
-        assertThat(statements).hasSize(2);
+        assertThat(statements).hasSize(3);
         assertThat(statements.get(0))
                 .contains("CREATE KEYSPACE IF NOT EXISTS monitor_test")
                 .contains("'replication_factor': 1");
@@ -35,6 +35,12 @@ class CassandraSchemaInitializerTest {
                 .contains("CREATE TABLE IF NOT EXISTS monitor_test.alerts")
                 .contains("id uuid PRIMARY KEY")
                 .contains("message text");
+        assertThat(statements.get(2))
+                .contains("CREATE TABLE IF NOT EXISTS monitor_test.alert_events")
+                .contains("event_date date")
+                .contains("event_id timeuuid")
+                .contains("PRIMARY KEY ((event_date), event_id)")
+                .contains("CLUSTERING ORDER BY (event_id DESC)");
     }
 
     @Test
@@ -47,7 +53,7 @@ class CassandraSchemaInitializerTest {
     }
 
     @Test
-    void failsWithSetupInstructionsWhenTheAlertsTableIsMissing() {
+    void failsWithSetupInstructionsWhenTheAlertEventsTableIsMissing() {
         CqlSession session = mock(CqlSession.class);
         when(session.execute(any(String.class)))
                 .thenThrow(mock(InvalidQueryException.class));
@@ -56,7 +62,8 @@ class CassandraSchemaInitializerTest {
                 CassandraSchemaInitializer.requireSchema(session, "alerts_db", false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(
-                        "Required Cassandra schema for alerts_db.alerts is missing or incompatible")
+                        "Required Cassandra schema for alerts_db.alert_events "
+                                + "is missing or incompatible")
                 .hasMessageContaining("CASSANDRA_SCHEMA_AUTO_CREATE=true");
     }
 }

@@ -9,7 +9,7 @@ usage, load average, process count, and uptime.
 Install JDK 17 or newer and Maven 3.9 or newer.
 
 Start Cassandra and wait for it to accept connections on `127.0.0.1:9042`.
-On the first run, let the app create its keyspace and alert table:
+On the first run, let the app create its keyspace and alert tables:
 
 ```sh
 CASSANDRA_SCHEMA_AUTO_CREATE=true mvn spring-boot:run
@@ -32,10 +32,10 @@ transport security. Cassandra connection settings can be changed with
 `SPRING_CASSANDRA_USERNAME` and `SPRING_CASSANDRA_PASSWORD`.
 
 If automatic schema creation is disabled, startup checks that the configured
-keyspace and `alerts` table exist. It stops with setup instructions if Cassandra
-is unreachable or the schema is missing. In production, provision the schema
-through your deployment process and grant the app account only the permissions
-it needs to read and write alert rows.
+keyspace and `alert_events` table exist. It stops with setup instructions if
+Cassandra is unreachable or the schema is missing. In production, provision the
+schema through your deployment process and grant the app account only the
+permissions it needs to read and write alert rows.
 
 Run the tests with:
 
@@ -57,15 +57,41 @@ Read active alerts:
 curl http://127.0.0.1:8080/api/v1/alerts
 ```
 
-Read stored alert history:
+Read stored alert history for the current UTC day:
 
 ```sh
-curl http://127.0.0.1:8080/api/v1/alerts/history
+curl 'http://127.0.0.1:8080/api/v1/alerts/history?limit=50'
 ```
 
-Each request to `/api/v1/alerts` stores the alerts active at that time. Repeated
-requests can create duplicate history entries. Metrics and threshold changes
-remain in memory and reset when the app restarts.
+The sampling cycle records an event when a metric first reaches its threshold
+and another when it falls below the current threshold. An active alert creates
+no extra history rows on later samples. `GET /api/v1/alerts` only reports current
+alerts and does not write to Cassandra.
+
+History is partitioned by UTC date and sorted newest first. Set `date` to a
+`YYYY-MM-DD` value to read another day. Pages default to 50 events and accept
+up to 100. When `has_more` is true, pass `next_cursor` as the `cursor` query
+parameter along with the same date:
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/alerts/history?date=2026-01-01&limit=50&cursor=TIME_UUID'
+```
+
+The app applies a 90-day Cassandra TTL to new events by default. Set
+`ALERT_HISTORY_RETENTION_DAYS` to a value from 1 to 3650 to change it. Queue
+capacity defaults to 10,000 events, flush batches to 100, and the flush interval
+to one second. Set `ALERT_HISTORY_QUEUE_CAPACITY`,
+`ALERT_HISTORY_BATCH_SIZE`, or `ALERT_HISTORY_FLUSH_INTERVAL_MS` to change
+those limits.
+
+The app retries failed writes with exponential backoff and retains the pending
+batch in memory. Check `GET /api/v1/alerts/history/status` for pending events,
+dropped events, and the latest persistence failure. If the queue fills, the
+status changes to `degraded` and counts dropped events. Pending events do not
+survive an app restart. The previous `alerts` table is retained as legacy data;
+the history endpoint reads new transition events from `alert_events` and does
+not migrate old snapshots. Metrics and threshold changes remain in memory and
+reset when the app restarts.
 
 Read process details. Results are sorted by process ID; `offset` and `limit`
 allow paging (`limit` defaults to 50 and is capped at 100):

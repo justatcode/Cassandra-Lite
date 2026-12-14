@@ -22,19 +22,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class MonitorController {
     private static final String DEFAULT_PROCESS_OFFSET = "0";
     private static final String DEFAULT_PROCESS_LIMIT = "50";
+    private static final String DEFAULT_HISTORY_LIMIT = "50";
 
     private final MonitorService monitorService;
-    private final AlertRepository alertRepository;
+    private final AlertHistoryService alertHistoryService;
+    private final BufferedAlertEventSink alertEventSink;
     private final ProcessCollector processCollector;
     private final ProcessControlService processControlService;
 
     public MonitorController(
             MonitorService monitorService,
-            AlertRepository alertRepository,
+            AlertHistoryService alertHistoryService,
+            BufferedAlertEventSink alertEventSink,
             ProcessCollector processCollector,
             ProcessControlService processControlService) {
         this.monitorService = monitorService;
-        this.alertRepository = alertRepository;
+        this.alertHistoryService = alertHistoryService;
+        this.alertEventSink = alertEventSink;
         this.processCollector = processCollector;
         this.processControlService = processControlService;
     }
@@ -77,7 +81,15 @@ public class MonitorController {
     }
 
     @GetMapping("/alerts/history")
-    public List<AlertEntity> readCassandraAlerts() {
-        return alertRepository.findAll();
+    public AlertHistoryPage readAlertHistory(
+            @RequestParam(required = false) String date,
+            @RequestParam(defaultValue = DEFAULT_HISTORY_LIMIT) int limit,
+            @RequestParam(required = false) String cursor) {
+        return alertHistoryService.read(date, limit, cursor);
+    }
+
+    @GetMapping("/alerts/history/status")
+    public AlertPersistenceHealth readAlertHistoryStatus() {
+        return alertEventSink.health();
     }
 }

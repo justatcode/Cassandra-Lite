@@ -20,7 +20,7 @@ public final class CassandraSchemaInitializer
         implements ApplicationContextInitializer<ConfigurableApplicationContext> {
     private static final Logger LOGGER =
             Logger.getLogger(CassandraSchemaInitializer.class.getName());
-    private static final String TABLE_NAME = "alerts";
+    private static final String TABLE_NAME = "alert_events";
     private static final Pattern VALID_KEYSPACE = Pattern.compile("[a-z][a-z0-9_]*");
 
     @Override
@@ -55,8 +55,9 @@ public final class CassandraSchemaInitializer
     }
 
     static void requireSchema(CqlSession session, String keyspace, boolean autoCreate) {
-        String query = "SELECT id, metric, value, threshold, severity, message FROM %s.%s LIMIT 1"
-                .formatted(keyspace, TABLE_NAME);
+        String columns = "event_date, event_id, event_timestamp, event_type, metric, value, "
+                + "threshold, severity, message";
+        String query = "SELECT %s FROM %s.%s LIMIT 1".formatted(columns, keyspace, TABLE_NAME);
         try {
             session.execute(query);
         } catch (InvalidQueryException exception) {
