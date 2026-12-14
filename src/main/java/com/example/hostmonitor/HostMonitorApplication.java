@@ -8,6 +8,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class HostMonitorApplication {
     public static void main(String[] args) {
-        SpringApplication.run(HostMonitorApplication.class, args);
+        SpringApplication application = new SpringApplication(HostMonitorApplication.class);
+        application.addInitializers(new CassandraSchemaInitializer());
+        application.run(args);
     }
 }
