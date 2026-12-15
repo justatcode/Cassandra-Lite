@@ -14,18 +14,24 @@ class MonitorServiceTest {
         MutableMetricsCollector collector = new MutableMetricsCollector(metrics(
                 "2026-01-01T00:00:00Z", 86, 91, 90, 70));
         List<AlertEvent> recorded = new ArrayList<>();
-        MonitorService service = new MonitorService(collector, recorded::addAll);
+        List<AlertEvent> advised = new ArrayList<>();
+        MonitorService service = new MonitorService(collector, recorded::addAll, advised::add);
 
         service.sampleNow();
         assertThat(recorded)
                 .extracting(AlertEvent::eventType)
                 .containsOnly(AlertEventType.TRIGGERED);
+        assertThat(advised)
+                .extracting(AlertEvent::eventType)
+                .containsOnly(AlertEventType.TRIGGERED);
         assertThat(service.activeAlerts()).hasSize(3);
         assertThat(recorded).hasSize(3);
+        assertThat(advised).hasSize(3);
 
         collector.set(metrics("2026-01-01T00:00:05Z", 87, 92, 91, 70));
         service.sampleNow();
         assertThat(recorded).hasSize(3);
+        assertThat(advised).hasSize(3);
 
         collector.set(metrics("2026-01-01T00:00:10Z", 20, 30, 40, 10));
         service.sampleNow();
@@ -38,6 +44,7 @@ class MonitorServiceTest {
                         AlertEventType.RESOLVED,
                         AlertEventType.RESOLVED,
                         AlertEventType.RESOLVED);
+        assertThat(advised).hasSize(3);
         assertThat(recorded.get(3).message()).contains("resolved");
     }
 
@@ -46,7 +53,8 @@ class MonitorServiceTest {
         MutableMetricsCollector collector = new MutableMetricsCollector(metrics(
                 "2026-01-01T00:00:00Z", 86, 20, 20, 10));
         List<AlertEvent> recorded = new ArrayList<>();
-        MonitorService service = new MonitorService(collector, recorded::addAll);
+        List<AlertEvent> advised = new ArrayList<>();
+        MonitorService service = new MonitorService(collector, recorded::addAll, advised::add);
         service.sampleNow();
         service.updateThresholds(
                 new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"cpu_percent\":95}"));
@@ -56,6 +64,7 @@ class MonitorServiceTest {
         assertThat(recorded.get(1).eventType()).isEqualTo(AlertEventType.RESOLVED);
         assertThat(recorded.get(1).threshold()).isEqualTo(95);
         assertThat(recorded.get(1).message()).contains("below the current 95.0% threshold");
+        assertThat(advised).hasSize(1);
     }
 
     private static Metrics metrics(

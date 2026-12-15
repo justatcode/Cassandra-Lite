@@ -25,14 +25,19 @@ public class MonitorService {
 
     private final MetricsCollector collector;
     private final AlertEventSink alertEventSink;
+    private final AlertAdvisor alertAdvisor;
     private final AtomicReference<Metrics> metrics = new AtomicReference<>();
     private final AtomicReference<Thresholds> thresholds =
             new AtomicReference<>(Thresholds.defaults());
     private Map<String, Alert> previousAlerts = Map.of();
 
-    public MonitorService(MetricsCollector collector, AlertEventSink alertEventSink) {
+    public MonitorService(
+            MetricsCollector collector,
+            AlertEventSink alertEventSink,
+            AlertAdvisor alertAdvisor) {
         this.collector = collector;
         this.alertEventSink = alertEventSink;
+        this.alertAdvisor = alertAdvisor;
     }
 
     @PostConstruct
@@ -145,6 +150,15 @@ public class MonitorService {
                 alertEventSink.record(List.copyOf(events));
             } catch (RuntimeException exception) {
                 LOGGER.log(Level.SEVERE, "Could not queue alert history events", exception);
+            }
+            for (AlertEvent event : events) {
+                if (event.eventType() == AlertEventType.TRIGGERED) {
+                    try {
+                        alertAdvisor.submit(event);
+                    } catch (RuntimeException exception) {
+                        LOGGER.log(Level.WARNING, "Could not queue AI alert advice", exception);
+                    }
+                }
             }
         }
     }

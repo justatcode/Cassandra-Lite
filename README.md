@@ -93,6 +93,44 @@ the history endpoint reads new transition events from `alert_events` and does
 not migrate old snapshots. Metrics and threshold changes remain in memory and
 reset when the app restarts.
 
+### Optional AI advice
+
+The AI advisor is off by default. When enabled, the app sends one request to an
+OpenAI-compatible chat-completions endpoint for each new `TRIGGERED` alert. It
+sends only the alert metric, value, threshold, severity, and timestamp. It does
+not send process details or credentials. The response is advisory text only.
+The model cannot call the monitor API or stop processes.
+
+Copy `.env.example` to `.env`, then replace the blank API key with your
+OpenRouter key:
+
+```sh
+cp .env.example .env
+# Edit .env and set AI_ADVISOR_API_KEY to your key.
+mvn spring-boot:run
+```
+
+Spring loads `.env` automatically. Git ignores it so the API key stays local.
+The example file uses OpenRouter's chat-completions URL and `openrouter/free`.
+Change `AI_ADVISOR_API_URL` and `AI_ADVISOR_MODEL` to use another
+OpenAI-compatible provider. The app requires HTTPS, except for HTTP endpoints
+on loopback for local testing. Do not send the process-control token to the AI
+provider. When enabled without an API key, the app fails at startup. When
+disabled, it makes no AI requests.
+
+Read the latest advice and advisor status:
+
+```sh
+curl http://127.0.0.1:8080/api/v1/alerts/advice
+```
+
+Advice requests run on a separate worker with a bounded queue. The endpoint
+reports whether the advisor is disabled, idle, pending, ready, or in error,
+and counts dropped requests. The app stores only the latest result in memory.
+Treat model output as untrusted and verify it before acting. This first version
+does not execute recommendations. Process actions still require a separate,
+explicit request through the existing protected endpoint.
+
 Read process details. Results are sorted by process ID; `offset` and `limit`
 allow paging (`limit` defaults to 50 and is capped at 100):
 

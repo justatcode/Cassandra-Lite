@@ -29,18 +29,21 @@ public class MonitorController {
     private final BufferedAlertEventSink alertEventSink;
     private final ProcessCollector processCollector;
     private final ProcessControlService processControlService;
+    private final AiAlertAdvisor aiAlertAdvisor;
 
     public MonitorController(
             MonitorService monitorService,
             AlertHistoryService alertHistoryService,
             BufferedAlertEventSink alertEventSink,
             ProcessCollector processCollector,
-            ProcessControlService processControlService) {
+            ProcessControlService processControlService,
+            AiAlertAdvisor aiAlertAdvisor) {
         this.monitorService = monitorService;
         this.alertHistoryService = alertHistoryService;
         this.alertEventSink = alertEventSink;
         this.processCollector = processCollector;
         this.processControlService = processControlService;
+        this.aiAlertAdvisor = aiAlertAdvisor;
     }
 
     @GetMapping("/metrics")
@@ -94,5 +97,10 @@ public class MonitorController {
     @GetMapping("/alerts/history/status")
     public AlertPersistenceHealth readAlertHistoryStatus() {
         return alertEventSink.health();
+    }
+
+    @GetMapping("/alerts/advice")
+    public AlertAdviceStatus readAlertAdvice() {
+        return aiAlertAdvisor.status();
     }
 }

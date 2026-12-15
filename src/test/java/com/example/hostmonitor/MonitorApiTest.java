@@ -109,6 +109,16 @@ class MonitorApiTest {
     }
 
     @Test
+    void reportsThatAiAdviceIsDisabledByDefault() throws Exception {
+        mockMvc.perform(get("/api/v1/alerts/advice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.status").value("disabled"))
+                .andExpect(jsonPath("$.dropped_requests").value(0))
+                .andExpect(jsonPath("$.latest").doesNotExist());
+    }
+
+    @Test
     void readsReadOnlyPagedProcessDetails() throws Exception {
         mockMvc.perform(get("/api/v1/processes").param("offset", "1").param("limit", "1"))
                 .andExpect(status().isOk())
