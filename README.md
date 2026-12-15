@@ -101,10 +101,10 @@ curl 'http://127.0.0.1:8080/api/v1/processes?offset=0&limit=50'
 ```
 
 The response includes process IDs, parent IDs, names, state, thread count,
-resident and virtual memory, uptime, bitness, and a `has_more` flag. It
-intentionally excludes command lines, executable paths, environment variables,
-and usernames. Keep this endpoint on loopback because process metadata can
-still reveal information about the host.
+resident and virtual memory, uptime, start time as `start_time_epoch_millis`,
+bitness, and a `has_more` flag. It intentionally excludes command lines,
+executable paths, environment variables, and usernames. Keep this endpoint on
+loopback because process metadata can still reveal information about the host.
 
 Request normal termination of a process:
 
@@ -113,18 +113,25 @@ export PROCESS_CONTROL_TOKEN="$(openssl rand -hex 32)"
 mvn spring-boot:run
 ```
 
-In another terminal, send the token with a `POST` request:
+Copy `start_time_epoch_millis` for the selected process from
+`GET /api/v1/processes`. Include that value with the PID so the app can reject
+stale PIDs. Replace the example PID and timestamp below with values from the
+same process row:
 
 ```sh
-curl -X POST http://127.0.0.1:8080/api/v1/processes/1234/stop \
+export PROCESS_START_TIME_EPOCH_MILLIS=1760000000000
+curl -X POST "http://127.0.0.1:8080/api/v1/processes/1234/stop?start_time_epoch_millis=$PROCESS_START_TIME_EPOCH_MILLIS" \
   -H "Authorization: Bearer $PROCESS_CONTROL_TOKEN"
 ```
 
 Process control stays disabled unless `PROCESS_CONTROL_TOKEN` contains at least
 32 characters. The endpoint refuses to stop PID 1 or the monitor itself and
-only requests normal termination when the platform supports it. It never
-forces termination, and a successful response means the request was sent, not
-that the process has exited. The operating system may deny access.
+checks that the process start time still matches before requesting normal
+termination. If it does not match, refresh the process list and retry. The
+check narrows PID-reuse risk, though the operating system does not provide an
+atomic compare-and-terminate operation. The endpoint never forces termination,
+and a successful response means the request was sent, not that the process has
+exited. The operating system may deny access.
 
 Read the thresholds:
 

@@ -9,4 +9,5 @@ public record HostProcess(
         long residentMemoryBytes,
         long virtualMemoryBytes,
         long uptimeMillis,
+        long startTimeEpochMillis,
         int bitness) {}

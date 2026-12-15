@@ -22,7 +22,8 @@ public final class ProcessControlService {
         this.processTerminator = processTerminator;
     }
 
-    public ProcessStopResult stop(long processId, String authorization) {
+    public ProcessStopResult stop(
+            long processId, Long startTimeEpochMillis, String authorization) {
         if (token.isBlank() || token.length() < MINIMUM_TOKEN_LENGTH) {
             throw new ProcessControlException(
                     HttpStatus.SERVICE_UNAVAILABLE,
@@ -36,11 +37,15 @@ public final class ProcessControlService {
             throw new ProcessControlException(
                     HttpStatus.BAD_REQUEST, "processId must be greater than 0");
         }
+        if (startTimeEpochMillis == null || startTimeEpochMillis <= 0) {
+            throw new ProcessControlException(
+                    HttpStatus.BAD_REQUEST, "start_time_epoch_millis must be greater than 0");
+        }
         if (processId == 1 || processId == ProcessHandle.current().pid()) {
             throw new ProcessControlException(
                     HttpStatus.FORBIDDEN, "stopping PID 1 or the monitor process is not allowed");
         }
-        return processTerminator.requestNormalTermination(processId);
+        return processTerminator.requestNormalTermination(processId, startTimeEpochMillis);
     }
 
     private boolean isAuthorized(String authorization) {

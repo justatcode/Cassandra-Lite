@@ -64,10 +64,13 @@ public class MonitorController {
     @PostMapping("/processes/{processId}/stop")
     public ResponseEntity<ProcessStopResult> stopProcess(
             @PathVariable long processId,
+            @RequestParam(value = "start_time_epoch_millis", required = false)
+                    Long startTimeEpochMillis,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false)
                     String authorization) {
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(processControlService.stop(processId, authorization));
+                .body(processControlService.stop(
+                        processId, startTimeEpochMillis, authorization));
     }
 
     @GetMapping("/config")

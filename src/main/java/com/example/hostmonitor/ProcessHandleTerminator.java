@@ -5,8 +5,15 @@ import org.springframework.stereotype.Component;
 
 @Component
 public final class ProcessHandleTerminator implements ProcessTerminator {
+    private final ProcessIdentityProvider processIdentityProvider;
+
+    public ProcessHandleTerminator(ProcessIdentityProvider processIdentityProvider) {
+        this.processIdentityProvider = processIdentityProvider;
+    }
+
     @Override
-    public ProcessStopResult requestNormalTermination(long processId) {
+    public ProcessStopResult requestNormalTermination(
+            long processId, long expectedStartTimeEpochMillis) {
         try {
             ProcessHandle process = ProcessHandle.of(processId)
                     .orElseThrow(() -> new ProcessControlException(
@@ -15,10 +22,16 @@ public final class ProcessHandleTerminator implements ProcessTerminator {
                 throw new ProcessControlException(
                         HttpStatus.NOT_FOUND, "process is no longer running");
             }
+            verifyProcessIdentity(processId, expectedStartTimeEpochMillis);
             if (!process.supportsNormalTermination()) {
                 throw new ProcessControlException(
                         HttpStatus.NOT_IMPLEMENTED,
                         "normal process termination is not supported on this platform");
+            }
+            verifyProcessIdentity(processId, expectedStartTimeEpochMillis);
+            if (!process.isAlive()) {
+                throw new ProcessControlException(
+                        HttpStatus.NOT_FOUND, "process is no longer running");
             }
             if (!process.destroy()) {
                 throw new ProcessControlException(
@@ -32,6 +45,20 @@ public final class ProcessHandleTerminator implements ProcessTerminator {
         } catch (UnsupportedOperationException exception) {
             throw new ProcessControlException(
                     HttpStatus.NOT_IMPLEMENTED, "process termination is not supported");
+        }
+    }
+
+    private void verifyProcessIdentity(long processId, long expectedStartTimeEpochMillis) {
+        var actualStartTime = processIdentityProvider.startTimeEpochMillis(processId);
+        if (actualStartTime.isEmpty()) {
+            throw new ProcessControlException(
+                    HttpStatus.CONFLICT,
+                    "the process identity could not be verified; refresh the process list and retry");
+        }
+        if (actualStartTime.getAsLong() != expectedStartTimeEpochMillis) {
+            throw new ProcessControlException(
+                    HttpStatus.CONFLICT,
+                    "the process identity changed; refresh the process list and retry");
         }
     }
 }

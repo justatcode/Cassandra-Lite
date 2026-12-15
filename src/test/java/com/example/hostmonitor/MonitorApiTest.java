@@ -122,6 +122,8 @@ class MonitorApiTest {
                 .andExpect(jsonPath("$.processes[0].resident_memory_bytes").value(4096))
                 .andExpect(jsonPath("$.processes[0].virtual_memory_bytes").value(8192))
                 .andExpect(jsonPath("$.processes[0].uptime_millis").value(12000))
+                .andExpect(jsonPath("$.processes[0].start_time_epoch_millis")
+                        .value(1760000001000L))
                 .andExpect(jsonPath("$.processes[0].bitness").value(64));
     }
 
@@ -138,15 +140,18 @@ class MonitorApiTest {
 
     @Test
     void requiresBearerTokenAndRequestsNormalTermination() throws Exception {
-        mockMvc.perform(post("/api/v1/processes/4242/stop"))
+        mockMvc.perform(post("/api/v1/processes/4242/stop")
+                        .param("start_time_epoch_millis", "1760000000000"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
 
         mockMvc.perform(post("/api/v1/processes/4242/stop")
+                        .param("start_time_epoch_millis", "1760000000000")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer incorrect-token"))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/v1/processes/4242/stop")
+                        .param("start_time_epoch_millis", "1760000000000")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer 0123456789abcdef0123456789abcdef"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.process_id").value(4242))
@@ -157,21 +162,31 @@ class MonitorApiTest {
     void refusesToStopPidOneOrTheMonitorProcess() throws Exception {
         String token = "Bearer 0123456789abcdef0123456789abcdef";
         mockMvc.perform(post("/api/v1/processes/1/stop")
+                        .param("start_time_epoch_millis", "1760000000000")
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/v1/processes/" + ProcessHandle.current().pid() + "/stop")
+                        .param("start_time_epoch_millis", "1760000000000")
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isForbidden());
     }
 
     @Test
+    void requiresTheProcessStartTimeToStop() throws Exception {
+        mockMvc.perform(post("/api/v1/processes/4242/stop")
+                        .header(HttpHeaders.AUTHORIZATION,
+                                "Bearer 0123456789abcdef0123456789abcdef"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void disablesProcessControlWithoutAConfiguredToken() {
-        ProcessControlService service = new ProcessControlService("", processId -> {
+        ProcessControlService service = new ProcessControlService("", (processId, startTime) -> {
             throw new AssertionError("disabled process control must not reach the terminator");
         });
 
-        assertThatThrownBy(() -> service.stop(4242, "Bearer token"))
+        assertThatThrownBy(() -> service.stop(4242, 1760000000000L, "Bearer token"))
                 .isInstanceOfSatisfying(ProcessControlException.class, exception ->
                         assertThat(exception.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
@@ -279,8 +294,12 @@ class MonitorApiTest {
         @Primary
         ProcessCollector fixedProcessCollector() {
             List<HostProcess> processes = List.of(
-                    new HostProcess(123, 1, "parent", "SLEEPING", 2, 2048, 4096, 24000, 64),
-                    new HostProcess(456, 123, "worker", "RUNNING", 4, 4096, 8192, 12000, 64));
+                    new HostProcess(
+                            123, 1, "parent", "SLEEPING", 2, 2048, 4096,
+                            24000, 1760000000000L, 64),
+                    new HostProcess(
+                            456, 123, "worker", "RUNNING", 4, 4096, 8192,
+                            12000, 1760000001000L, 64));
             return (offset, limit) -> {
                 List<HostProcess> page = processes.stream().skip(offset).limit(limit).toList();
                 return new HostProcessPage(offset, limit, offset + limit < processes.size(), page);
@@ -290,7 +309,8 @@ class MonitorApiTest {
         @Bean
         @Primary
         ProcessTerminator fixedProcessTerminator() {
-            return processId -> new ProcessStopResult(processId, "termination_requested");
+            return (processId, startTime) ->
+                    new ProcessStopResult(processId, "termination_requested");
         }
     }
 }
