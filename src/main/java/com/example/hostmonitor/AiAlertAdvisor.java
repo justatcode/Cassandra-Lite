@@ -9,7 +9,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,15 +22,10 @@ public final class AiAlertAdvisor implements AlertAdvisor {
     private final AtomicLong droppedRequests = new AtomicLong();
 
     public AiAlertAdvisor(
-            @Value("${monitor.ai-advisor.enabled:false}") boolean enabled,
-            @Value("${monitor.ai-advisor.api-key:}") String apiKey,
+            AiAdvisorSettings settings,
             AlertAdviceClient client,
             @Qualifier("alertAdviceExecutor") Executor executor) {
-        if (enabled && apiKey.isBlank()) {
-            throw new IllegalStateException(
-                    "AI advisor is enabled but AI_ADVISOR_API_KEY is not configured");
-        }
-        this.enabled = enabled;
+        this.enabled = settings.enabled();
         this.client = client;
         this.executor = executor;
     }
@@ -76,9 +70,16 @@ public final class AiAlertAdvisor implements AlertAdvisor {
                     result(event, "error", null, "AI advice request failed; check service logs"));
             LOGGER.log(
                     Level.WARNING,
-                    "AI advice request failed for event {0} ({1})",
-                    new Object[] {event.eventId(), exception.getClass().getSimpleName()});
+                    "AI advice request failed for event {0}: {1}",
+                    new Object[] {event.eventId(), safeFailureMessage(exception)});
         }
+    }
+
+    private static String safeFailureMessage(RuntimeException exception) {
+        if (exception instanceof IllegalStateException && exception.getMessage() != null) {
+            return exception.getMessage();
+        }
+        return exception.getClass().getSimpleName();
     }
 
     private void updateIfCurrent(AlertAdvice expected, AlertAdvice replacement) {

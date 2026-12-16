@@ -13,7 +13,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -25,36 +24,31 @@ public final class OpenAiCompatibleAdviceClient implements AlertAdviceClient {
             access the host, run commands, call APIs, or stop or kill processes.
             """;
     private static final int MAX_ADVICE_LENGTH = 2_000;
+    private static final int MAX_OUTPUT_TOKENS = 1_500;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
-    private final String apiUrl;
-    private final String model;
-    private final String apiKey;
+    private final AiAdvisorSettings settings;
 
     public OpenAiCompatibleAdviceClient(
-            ObjectMapper objectMapper,
-            @Value("${monitor.ai-advisor.api-url}") String apiUrl,
-            @Value("${monitor.ai-advisor.model}") String model,
-            @Value("${monitor.ai-advisor.api-key:}") String apiKey) {
+            ObjectMapper objectMapper, AiAdvisorSettings settings) {
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
-        this.apiUrl = apiUrl;
-        this.model = model;
-        this.apiKey = apiKey;
+        this.settings = settings;
     }
 
     @Override
     public String advise(AlertEvent event) {
-        if (apiKey.isBlank()) {
+        if (settings.apiKey().isBlank()) {
             throw new IllegalStateException("AI advisor API key is not configured");
         }
 
-        HttpRequest request = HttpRequest.newBuilder(validatedEndpoint(apiUrl))
-                .timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Bearer " + apiKey)
+        HttpRequest request = HttpRequest.newBuilder(validatedEndpoint(settings.apiUrl()))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Authorization", "Bearer " + settings.apiKey())
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody(event)))
                 .build();
@@ -66,7 +60,9 @@ public final class OpenAiCompatibleAdviceClient implements AlertAdviceClient {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("AI advisor request was interrupted", exception);
         } catch (IOException exception) {
-            throw new IllegalStateException("AI advisor request failed", exception);
+            throw new IllegalStateException(
+                    "AI advisor request failed (" + exception.getClass().getSimpleName() + ")",
+                    exception);
         }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw new IllegalStateException(
@@ -91,8 +87,11 @@ public final class OpenAiCompatibleAdviceClient implements AlertAdviceClient {
 
     private String requestBody(AlertEvent event) {
         ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", model);
-        body.put("max_completion_tokens", 250);
+        body.put("model", settings.model());
+        String tokenLimitParameter = settings.provider() == AiAdvisorProvider.GEMINI
+                ? "max_completion_tokens"
+                : "max_tokens";
+        body.put(tokenLimitParameter, MAX_OUTPUT_TOKENS);
         ArrayNode messages = body.putArray("messages");
         messages.addObject()
                 .put("role", "system")

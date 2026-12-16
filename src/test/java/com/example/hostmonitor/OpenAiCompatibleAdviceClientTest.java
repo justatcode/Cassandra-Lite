@@ -28,9 +28,7 @@ class OpenAiCompatibleAdviceClientTest {
         try {
             OpenAiCompatibleAdviceClient client = new OpenAiCompatibleAdviceClient(
                     OBJECT_MAPPER,
-                    endpoint(server),
-                    "test-model",
-                    "test-key");
+                    settings("custom", "", "", "test-key", endpoint(server), "test-model"));
 
             String advice = client.advise(triggeredEvent());
 
@@ -39,7 +37,8 @@ class OpenAiCompatibleAdviceClientTest {
             assertThat(requestBody.get()).doesNotContain("test-key");
             JsonNode body = OBJECT_MAPPER.readTree(requestBody.get());
             assertThat(body.path("model").asText()).isEqualTo("test-model");
-            assertThat(body.path("max_completion_tokens").asInt()).isEqualTo(250);
+            assertThat(body.path("max_tokens").asInt()).isEqualTo(1_500);
+            assertThat(body.has("max_completion_tokens")).isFalse();
             String userContent = body.path("messages").path(1).path("content").asText();
             JsonNode telemetry = OBJECT_MAPPER.readTree(userContent);
             assertThat(telemetry.path("metric").asText()).isEqualTo("cpu_percent");
@@ -64,9 +63,7 @@ class OpenAiCompatibleAdviceClientTest {
         try {
             OpenAiCompatibleAdviceClient client = new OpenAiCompatibleAdviceClient(
                     OBJECT_MAPPER,
-                    endpoint(server),
-                    "test-model",
-                    "test-key");
+                    settings("custom", "", "", "test-key", endpoint(server), "test-model"));
 
             assertThatThrownBy(() -> client.advise(triggeredEvent()))
                     .isInstanceOf(IllegalStateException.class)
@@ -78,16 +75,69 @@ class OpenAiCompatibleAdviceClientTest {
     }
 
     @Test
+    void sendsTheGeminiKeyWhenGeminiIsSelected() throws Exception {
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        AtomicReference<String> authorization = new AtomicReference<>();
+        HttpServer server = startServer(
+                200,
+                """
+                {"choices":[{"message":{"content":"Check memory pressure."}}]}
+                """,
+                requestBody,
+                authorization);
+        try {
+            OpenAiCompatibleAdviceClient client = new OpenAiCompatibleAdviceClient(
+                    OBJECT_MAPPER,
+                    settings(
+                            "gemini",
+                            "openrouter-test-key",
+                            "gemini-test-key",
+                            "",
+                            endpoint(server),
+                            "gemini-model"));
+
+            assertThat(client.advise(triggeredEvent())).isEqualTo("Check memory pressure.");
+            assertThat(authorization).hasValue("Bearer gemini-test-key");
+            JsonNode body = OBJECT_MAPPER.readTree(requestBody.get());
+            assertThat(body.path("max_completion_tokens").asInt()).isEqualTo(1_500);
+            assertThat(body.has("max_tokens")).isFalse();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void rejectsInsecureNonLoopbackProviderEndpointsWhenMakingARequest() {
         OpenAiCompatibleAdviceClient client = new OpenAiCompatibleAdviceClient(
-                        OBJECT_MAPPER,
+                OBJECT_MAPPER,
+                settings(
+                        "custom",
+                        "",
+                        "",
+                        "test-key",
                         "http://provider.example/v1/chat/completions",
-                        "test-model",
-                        "test-key");
+                        "test-model"));
 
         assertThatThrownBy(() -> client.advise(triggeredEvent()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must use HTTPS");
+    }
+
+    private static AiAdvisorSettings settings(
+            String provider,
+            String openRouterApiKey,
+            String geminiApiKey,
+            String customApiKey,
+            String apiUrl,
+            String model) {
+        return new AiAdvisorSettings(
+                true,
+                provider,
+                openRouterApiKey,
+                geminiApiKey,
+                customApiKey,
+                apiUrl,
+                model);
     }
 
     private static HttpServer startServer(

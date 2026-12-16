@@ -101,22 +101,31 @@ sends only the alert metric, value, threshold, severity, and timestamp. It does
 not send process details or credentials. The response is advisory text only.
 The model cannot call the monitor API or stop processes.
 
-Copy `.env.example` to `.env`, then replace the blank API key with your
-OpenRouter key:
+Copy `.env.example` to `.env`, then add your provider key:
 
 ```sh
 cp .env.example .env
-# Edit .env and set AI_ADVISOR_API_KEY to your key.
+# Set AI_ADVISOR_API_KEY_OR or AI_ADVISOR_API_KEY_G in .env.
 mvn spring-boot:run
 ```
 
 Spring loads `.env` automatically. Git ignores it so the API key stays local.
-The example file uses OpenRouter's chat-completions URL and `openrouter/free`.
-Change `AI_ADVISOR_API_URL` and `AI_ADVISOR_MODEL` to use another
-OpenAI-compatible provider. The app requires HTTPS, except for HTTP endpoints
-on loopback for local testing. Do not send the process-control token to the AI
-provider. When enabled without an API key, the app fails at startup. When
-disabled, it makes no AI requests.
+`AI_ADVISOR_PROVIDER=auto` selects OpenRouter when its key is present, otherwise
+Gemini when its key is present. If both keys are present, auto selects
+OpenRouter. Set the provider to `openrouter` or `gemini` to choose explicitly.
+The selected provider determines which key the app sends.
+The example file uses OpenRouter's chat-completions URL and
+`meta/muse-ember-1.1:free`, which returned advice in a live app test. OpenRouter
+lists this free model as retiring on December 16, 2026. Set `AI_ADVISOR_MODEL`
+to another model ID when you choose a replacement. For
+Gemini, set `AI_ADVISOR_PROVIDER=gemini` and set `AI_ADVISOR_MODEL` to a model
+enabled for your AI Studio key. OpenRouter's
+[free model list](https://openrouter.ai/collections/free-models) shows current
+options. `AI_ADVISOR_API_URL` can override the provider's default endpoint. If
+you set it, make sure it matches the selected provider. The app requires HTTPS,
+except for HTTP endpoints on loopback for local testing. Do not send the
+process-control token to the AI provider. When enabled without the selected
+provider key, the app fails at startup. When disabled, it makes no AI requests.
 
 Read the latest advice and advisor status:
 

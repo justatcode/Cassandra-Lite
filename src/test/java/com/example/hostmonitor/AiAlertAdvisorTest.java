@@ -15,7 +15,8 @@ class AiAlertAdvisorTest {
     void disabledAdvisorDoesNotCallTheProvider() {
         AtomicInteger calls = new AtomicInteger();
         AiAlertAdvisor advisor = new AiAlertAdvisor(
-                false, "", event -> {
+                settings(false, "custom", "", "", "test-key"),
+                event -> {
                     calls.incrementAndGet();
                     return "advice";
                 }, Runnable::run);
@@ -32,7 +33,8 @@ class AiAlertAdvisorTest {
     void submitsOnlyTriggeredEventsAndPublishesAdvice() {
         AtomicInteger calls = new AtomicInteger();
         AiAlertAdvisor advisor = new AiAlertAdvisor(
-                true, "test-key", event -> {
+                settings(true, "custom", "", "", "test-key"),
+                event -> {
                     calls.incrementAndGet();
                     return "Check the workload using CPU.";
                 }, Runnable::run);
@@ -58,8 +60,7 @@ class AiAlertAdvisorTest {
     @Test
     void exposesProviderFailuresWithoutReturningExceptionDetails() {
         AiAlertAdvisor advisor = new AiAlertAdvisor(
-                true,
-                "test-key",
+                settings(true, "custom", "", "", "test-key"),
                 event -> {
                     throw new IllegalStateException("sensitive provider response");
                 },
@@ -78,8 +79,7 @@ class AiAlertAdvisorTest {
         AtomicReference<Runnable> queuedTask = new AtomicReference<>();
         AtomicInteger calls = new AtomicInteger();
         AiAlertAdvisor advisor = new AiAlertAdvisor(
-                true,
-                "test-key",
+                settings(true, "custom", "", "", "test-key"),
                 event -> {
                     calls.incrementAndGet();
                     return "Check CPU consumers.";
@@ -98,8 +98,7 @@ class AiAlertAdvisorTest {
     @Test
     void countsRequestsRejectedByTheBoundedQueue() {
         AiAlertAdvisor advisor = new AiAlertAdvisor(
-                true,
-                "test-key",
+                settings(true, "custom", "", "", "test-key"),
                 event -> "unused",
                 command -> {
                     throw new RejectedExecutionException("queue full");
@@ -115,10 +114,25 @@ class AiAlertAdvisorTest {
 
     @Test
     void refusesToEnableWithoutAnApiKey() {
-        assertThatThrownBy(() -> new AiAlertAdvisor(
-                        true, "  ", event -> "unused", Runnable::run))
+        assertThatThrownBy(() -> settings(true, "gemini", "or-key", "", ""))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("AI_ADVISOR_API_KEY");
+                .hasMessageContaining("AI_ADVISOR_API_KEY_G");
+    }
+
+    private static AiAdvisorSettings settings(
+            boolean enabled,
+            String provider,
+            String openRouterApiKey,
+            String geminiApiKey,
+            String customApiKey) {
+        return new AiAdvisorSettings(
+                enabled,
+                provider,
+                openRouterApiKey,
+                geminiApiKey,
+                customApiKey,
+                "",
+                "test-model");
     }
 
     private static AlertEvent triggeredEvent() {
