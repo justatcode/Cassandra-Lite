@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Host monitor
+    orgId: 1
+    folder: Host monitor
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /etc/grafana/dashboards

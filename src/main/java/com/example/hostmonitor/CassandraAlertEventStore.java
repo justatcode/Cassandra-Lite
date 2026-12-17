@@ -13,8 +13,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class CassandraAlertEventStore implements AlertEventStore {
     private static final String COLUMNS =
-            "event_date, event_id, event_timestamp, event_type, metric, value, threshold, "
-                    + "severity, message";
+            "event_date, event_id, node_id, event_timestamp, event_type, metric, value, "
+                    + "threshold, severity, message";
 
     private final CqlSession session;
     private final PreparedStatement insert;
@@ -24,7 +24,8 @@ public class CassandraAlertEventStore implements AlertEventStore {
     public CassandraAlertEventStore(CqlSession session) {
         this.session = session;
         this.insert = session.prepare(
-                "INSERT INTO alert_events (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "INSERT INTO alert_events (" + COLUMNS + ") "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                         + "USING TTL ?");
         this.firstPage = session.prepare(
                 "SELECT " + COLUMNS + " FROM alert_events WHERE event_date = ? LIMIT ?");
@@ -39,6 +40,7 @@ public class CassandraAlertEventStore implements AlertEventStore {
             session.execute(insert.bind(
                     event.eventDate(),
                     event.eventId(),
+                    event.nodeId(),
                     event.eventTimestamp(),
                     event.eventType().name(),
                     event.metric(),
@@ -58,6 +60,7 @@ public class CassandraAlertEventStore implements AlertEventStore {
         List<AlertEvent> events = new ArrayList<>(limit);
         for (Row row : session.execute(statement)) {
             events.add(new AlertEvent(
+                    row.getString("node_id"),
                     row.getLocalDate("event_date"),
                     row.getUuid("event_id"),
                     row.getInstant("event_timestamp"),

@@ -1,0 +1,10 @@
+# Local Compose demo targets. For real machines, replace or extend these with
+# each agent's private address and metrics port, for example 10.0.0.21:9400.
+- targets:
+    - monitor-node-1:9400
+  labels:
+    node_id: demo-node-1
+- targets:
+    - monitor-node-2:9400
+  labels:
+    node_id: demo-node-2

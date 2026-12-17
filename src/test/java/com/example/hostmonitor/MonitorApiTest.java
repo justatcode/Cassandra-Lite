@@ -39,7 +39,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
     "monitor.interval-seconds=3600",
-    "monitor.process-control-token=0123456789abcdef0123456789abcdef"
+    "monitor.process-control-token=0123456789abcdef0123456789abcdef",
+    "monitor.prometheus.enabled=false"
 })
 @AutoConfigureMockMvc
 @Import(MonitorApiTest.FixedMetricsConfiguration.class)

@@ -55,8 +55,8 @@ public final class CassandraSchemaInitializer
     }
 
     static void requireSchema(CqlSession session, String keyspace, boolean autoCreate) {
-        String columns = "event_date, event_id, event_timestamp, event_type, metric, value, "
-                + "threshold, severity, message";
+        String columns = "event_date, event_id, node_id, event_timestamp, event_type, metric, "
+                + "value, threshold, severity, message";
         String query = "SELECT %s FROM %s.%s LIMIT 1".formatted(columns, keyspace, TABLE_NAME);
         try {
             session.execute(query);

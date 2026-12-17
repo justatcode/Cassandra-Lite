@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import oshi.SystemInfo;
@@ -20,6 +21,11 @@ import oshi.software.os.OperatingSystem;
 @Component
 public final class OshiMetricsCollector implements MetricsCollector {
     private final SystemInfo systemInfo = new SystemInfo();
+    private final Path diskPath;
+
+    public OshiMetricsCollector(@Value("${monitor.disk.path:/}") String diskPath) {
+        this.diskPath = Path.of(diskPath);
+    }
 
     @Override
     public Metrics collect() {
@@ -33,7 +39,7 @@ public final class OshiMetricsCollector implements MetricsCollector {
         long memoryUsed = Math.max(0, memoryTotal - memory.getAvailable());
         long swapTotal = swap.getSwapTotal();
         long swapUsed = swap.getSwapUsed();
-        DiskUsage disk = readRootDisk();
+        DiskUsage disk = readDiskUsage();
         double[] averages = processor.getSystemLoadAverage(3);
 
         return new Metrics(
@@ -54,15 +60,15 @@ public final class OshiMetricsCollector implements MetricsCollector {
                 operatingSystem.getSystemUptime());
     }
 
-    private static DiskUsage readRootDisk() {
-        Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath().getRoot();
+    private DiskUsage readDiskUsage() {
         try {
-            FileStore store = Files.getFileStore(root);
+            FileStore store = Files.getFileStore(diskPath);
             long total = store.getTotalSpace();
             long used = Math.max(0, total - store.getUsableSpace());
-            return new DiskUsage(root.toString(), used, total);
+            return new DiskUsage(diskPath.toString(), used, total);
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not read root filesystem usage", exception);
+            throw new IllegalStateException(
+                    "Could not read filesystem usage for " + diskPath, exception);
         }
     }
 

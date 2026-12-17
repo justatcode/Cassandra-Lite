@@ -27,7 +27,7 @@ class CassandraSchemaInitializerTest {
         List<String> statements =
                 CassandraSchemaInitializer.schemaStatements(schema, "monitor_test");
 
-        assertThat(statements).hasSize(3);
+        assertThat(statements).hasSize(4);
         assertThat(statements.get(0))
                 .contains("CREATE KEYSPACE IF NOT EXISTS monitor_test")
                 .contains("'replication_factor': 1");
@@ -39,8 +39,12 @@ class CassandraSchemaInitializerTest {
                 .contains("CREATE TABLE IF NOT EXISTS monitor_test.alert_events")
                 .contains("event_date date")
                 .contains("event_id timeuuid")
+                .contains("node_id text")
                 .contains("PRIMARY KEY ((event_date), event_id)")
                 .contains("CLUSTERING ORDER BY (event_id DESC)");
+        assertThat(statements.get(3))
+                .contains("ALTER TABLE monitor_test.alert_events")
+                .contains("ADD IF NOT EXISTS node_id text");
     }
 
     @Test

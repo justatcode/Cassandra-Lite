@@ -1,0 +1,33 @@
+services:
+  host-monitor:
+    build: .
+    image: host-monitor:local
+    environment:
+      HOST: 0.0.0.0
+      MONITOR_NODE_ID: ${MONITOR_NODE_ID:?Set a unique MONITOR_NODE_ID}
+      MONITOR_DISK_PATH: /host
+      METRICS_HOST: 0.0.0.0
+      METRICS_PORT: 9400
+      CASSANDRA_CONTACT_POINTS: ${CASSANDRA_CONTACT_POINTS:?Set the central Cassandra address}
+      CASSANDRA_PORT: ${CASSANDRA_PORT:-9042}
+      CASSANDRA_LOCAL_DATACENTER: ${CASSANDRA_LOCAL_DATACENTER:-datacenter1}
+      CASSANDRA_KEYSPACE: ${CASSANDRA_KEYSPACE:-host_monitor}
+      CASSANDRA_SCHEMA_AUTO_CREATE: "false"
+      AI_ADVISOR_ENABLED: "false"
+      SPRING_CASSANDRA_USERNAME: ${SPRING_CASSANDRA_USERNAME:?Set the Cassandra service username}
+      SPRING_CASSANDRA_PASSWORD: ${SPRING_CASSANDRA_PASSWORD:?Set the Cassandra service password}
+    pid: host
+    volumes:
+      - /:/host:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /run/jna:rw,exec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "${MONITOR_METRICS_BIND_IP:-127.0.0.1}:9400:9400"
+    restart: unless-stopped

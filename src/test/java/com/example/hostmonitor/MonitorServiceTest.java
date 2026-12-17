@@ -15,12 +15,14 @@ class MonitorServiceTest {
                 "2026-01-01T00:00:00Z", 86, 91, 90, 70));
         List<AlertEvent> recorded = new ArrayList<>();
         List<AlertEvent> advised = new ArrayList<>();
-        MonitorService service = new MonitorService(collector, recorded::addAll, advised::add);
+        MonitorService service =
+                new MonitorService(collector, recorded::addAll, advised::add, "test-node");
 
         service.sampleNow();
         assertThat(recorded)
                 .extracting(AlertEvent::eventType)
                 .containsOnly(AlertEventType.TRIGGERED);
+        assertThat(recorded).extracting(AlertEvent::nodeId).containsOnly("test-node");
         assertThat(advised)
                 .extracting(AlertEvent::eventType)
                 .containsOnly(AlertEventType.TRIGGERED);
@@ -54,7 +56,8 @@ class MonitorServiceTest {
                 "2026-01-01T00:00:00Z", 86, 20, 20, 10));
         List<AlertEvent> recorded = new ArrayList<>();
         List<AlertEvent> advised = new ArrayList<>();
-        MonitorService service = new MonitorService(collector, recorded::addAll, advised::add);
+        MonitorService service =
+                new MonitorService(collector, recorded::addAll, advised::add, "test-node");
         service.sampleNow();
         service.updateThresholds(
                 new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"cpu_percent\":95}"));

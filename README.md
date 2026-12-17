@@ -4,6 +4,10 @@ A small Java service that samples local system metrics and exposes active
 threshold alerts over a REST API. It tracks CPU, memory, swap, root filesystem
 usage, load average, process count, and uptime.
 
+Each instance can expose node-labeled metrics for Prometheus. The Docker Compose
+demo runs two instances with shared Cassandra storage, Prometheus, and a
+provisioned Grafana dashboard.
+
 ## Run
 
 Install JDK 17 or newer and Maven 3.9 or newer.
@@ -37,6 +41,85 @@ Cassandra is unreachable or the schema is missing. In production, provision the
 schema through your deployment process and grant the app account only the
 permissions it needs to read and write alert rows.
 
+## Multi-node Docker setup
+
+Docker Compose starts a local demo with two monitor containers, Cassandra,
+Prometheus, and Grafana:
+
+```sh
+docker compose up --build -d
+```
+
+Open the dashboard at `http://127.0.0.1:3000` and sign in as `admin` with
+password `admin`. Set `GRAFANA_ADMIN_PASSWORD` in `.env` before the first start
+to choose another password. The monitor REST APIs are available at
+`http://127.0.0.1:8081` and `http://127.0.0.1:8082`. Prometheus is at
+`http://127.0.0.1:9090`.
+
+The local containers are not separate computers, so their readings are not
+independent machine metrics. On macOS with Docker Desktop, the containers run
+inside Docker's Linux VM and do not report macOS metrics. The remote Linux agent
+uses the host PID namespace and a read-only host-root mount to collect host
+process and disk information.
+
+The demo binds its web consoles and Cassandra port to loopback. Prometheus keeps
+15 days of metric samples in a named volume. Cassandra and Grafana data also
+persist in named volumes. `docker compose down` stops the services but keeps
+their data; `docker compose down -v` deletes it.
+
+### Add real machines
+
+Run the central Prometheus and Grafana services on one private server. Provide a
+Cassandra cluster that all monitor agents can reach over a private network or
+VPN and secure with Cassandra authentication. This repository does not configure
+Cassandra TLS, so do not send database traffic over an untrusted network. The
+local demo's Cassandra is intentionally bound to loopback and has no
+authentication; do not use it as a remote database.
+
+On the central server, edit `deploy/prometheus/targets.yml` and list each
+agent's reachable private address on port `9400`. Set each target group's
+`node_id` label to the same value as that agent's `MONITOR_NODE_ID`.
+Prometheus reloads the file within 30 seconds. Start the central services
+without the demo agents:
+
+```sh
+docker compose up -d prometheus grafana
+```
+
+For real machines, run only Prometheus and Grafana from this Compose file and
+configure a separate secured Cassandra service for the agents. Do not start the
+local demo Cassandra as the remote database. Create the `host_monitor` keyspace
+with replication suitable for that cluster, create the alert tables from
+`src/main/resources/db/cassandra/schema.cql`, and apply the `node_id` column
+migration before starting agents. Grant the agent account access only to the
+required keyspace and tables.
+
+On each monitored Linux machine, make a separate `.env.agent` from
+`deploy/agent.env.example`. Set a unique `MONITOR_NODE_ID`, the central
+Cassandra address and datacenter, and the Cassandra service credentials. Then
+start the agent:
+
+```sh
+docker compose --env-file .env.agent -f compose.agent.yaml up --build -d
+```
+
+The agent keeps its REST API bound to that machine's loopback interface. The
+metrics endpoint also defaults to loopback; set `MONITOR_METRICS_BIND_IP` in
+`.env.agent` to the host's private interface address so central Prometheus can
+scrape port `9400`. Restrict inbound access to that port in the host firewall
+to the Prometheus server. The container runs as an unprivileged user, drops
+Linux capabilities, and mounts the host filesystem read-only. It needs the host
+PID namespace to count host processes. Keep the central database and metrics
+endpoint off the public Internet.
+
+Prometheus scrapes each agent's separate `/metrics` endpoint every five seconds.
+Grafana shows CPU, memory, swap, disk, load average, process count, node
+availability, and active-alert state by node. Prometheus keeps the sampled
+alert-state graph for 15 days. Cassandra retains the discrete alert transition
+history, with a `node_id` on each new event. Kafka is not part of this setup:
+Prometheus pulls small metric snapshots directly, so a message broker would add
+another service without solving a current need.
+
 Run the tests with:
 
 ```sh
@@ -50,6 +133,11 @@ Read the latest sample:
 ```sh
 curl http://127.0.0.1:8080/api/v1/metrics
 ```
+
+Prometheus metrics are available separately at
+`http://127.0.0.1:9400/metrics`. The endpoint labels samples with
+`MONITOR_NODE_ID` and binds to loopback by default. Set `METRICS_HOST` to
+`0.0.0.0` only when a Prometheus server on another machine must scrape it.
 
 Read active alerts:
 

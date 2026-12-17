@@ -1,0 +1,117 @@
+services:
+  cassandra:
+    image: cassandra:5.0
+    environment:
+      CASSANDRA_CLUSTER_NAME: host-monitor
+      CASSANDRA_DC: datacenter1
+    ports:
+      - "127.0.0.1:9042:9042"
+    volumes:
+      - cassandra-data:/var/lib/cassandra
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - cqlsh 127.0.0.1 9042 -e 'SELECT release_version FROM system.local' >/dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+
+  monitor-node-1:
+    build: .
+    image: host-monitor:local
+    environment:
+      HOST: 0.0.0.0
+      MONITOR_NODE_ID: demo-node-1
+      MONITOR_DISK_PATH: /
+      METRICS_HOST: 0.0.0.0
+      METRICS_PORT: 9400
+      CASSANDRA_CONTACT_POINTS: cassandra
+      CASSANDRA_PORT: 9042
+      CASSANDRA_LOCAL_DATACENTER: datacenter1
+      CASSANDRA_KEYSPACE: host_monitor
+      CASSANDRA_SCHEMA_AUTO_CREATE: "true"
+      AI_ADVISOR_ENABLED: "false"
+    depends_on:
+      cassandra:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /run/jna:rw,exec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8081:8080"
+    restart: unless-stopped
+
+  monitor-node-2:
+    build: .
+    image: host-monitor:local
+    environment:
+      HOST: 0.0.0.0
+      MONITOR_NODE_ID: demo-node-2
+      MONITOR_DISK_PATH: /
+      METRICS_HOST: 0.0.0.0
+      METRICS_PORT: 9400
+      CASSANDRA_CONTACT_POINTS: cassandra
+      CASSANDRA_PORT: 9042
+      CASSANDRA_LOCAL_DATACENTER: datacenter1
+      CASSANDRA_KEYSPACE: host_monitor
+      CASSANDRA_SCHEMA_AUTO_CREATE: "false"
+      AI_ADVISOR_ENABLED: "false"
+    depends_on:
+      cassandra:
+        condition: service_healthy
+      monitor-node-1:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /run/jna:rw,exec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8082:8080"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/targets.yml:/etc/prometheus/monitor-targets.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  cassandra-data:
+  prometheus-data:
+  grafana-data:

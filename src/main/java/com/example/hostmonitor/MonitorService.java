@@ -14,6 +14,7 @@ import java.util.logging.Logger;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PostConstruct;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +27,7 @@ public class MonitorService {
     private final MetricsCollector collector;
     private final AlertEventSink alertEventSink;
     private final AlertAdvisor alertAdvisor;
+    private final String nodeId;
     private final AtomicReference<Metrics> metrics = new AtomicReference<>();
     private final AtomicReference<Thresholds> thresholds =
             new AtomicReference<>(Thresholds.defaults());
@@ -34,10 +36,12 @@ public class MonitorService {
     public MonitorService(
             MetricsCollector collector,
             AlertEventSink alertEventSink,
-            AlertAdvisor alertAdvisor) {
+            AlertAdvisor alertAdvisor,
+            @Value("${monitor.node-id:localhost}") String nodeId) {
         this.collector = collector;
         this.alertEventSink = alertEventSink;
         this.alertAdvisor = alertAdvisor;
+        this.nodeId = nodeId;
     }
 
     @PostConstruct
@@ -65,6 +69,10 @@ public class MonitorService {
             throw new MetricsUnavailableException();
         }
         return latest;
+    }
+
+    public Metrics currentMetricsOrNull() {
+        return metrics.get();
     }
 
     public Thresholds currentThresholds() {
@@ -134,13 +142,14 @@ public class MonitorService {
                         currentMetrics.timestamp(),
                         previous,
                         currentMetricsValue(currentMetrics, entry.getKey()),
-                        thresholdFor(currentThresholds, entry.getKey())));
+                        thresholdFor(currentThresholds, entry.getKey()),
+                        nodeId));
             }
         }
         for (Alert current : currentAlerts) {
             Alert previous = previousAlerts.get(current.metric());
             if (previous == null) {
-                events.add(AlertEvent.triggered(currentMetrics.timestamp(), current));
+                events.add(AlertEvent.triggered(currentMetrics.timestamp(), current, nodeId));
             }
         }
 
