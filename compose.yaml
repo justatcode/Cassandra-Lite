@@ -101,6 +101,11 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL: hadesarchitect-cassandra-datasource@3.3.0
+      GRAFANA_CASSANDRA_URL: ${GRAFANA_CASSANDRA_URL:-cassandra:9042}
+      GRAFANA_CASSANDRA_KEYSPACE: ${GRAFANA_CASSANDRA_KEYSPACE:-host_monitor}
+      GRAFANA_CASSANDRA_USER: ${GRAFANA_CASSANDRA_USER:-}
+      GRAFANA_CASSANDRA_PASSWORD: ${GRAFANA_CASSANDRA_PASSWORD:-}
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro

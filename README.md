@@ -55,6 +55,12 @@ password `admin`. Set `GRAFANA_ADMIN_PASSWORD` in `.env` before the first start
 to choose another password. The monitor REST APIs are available at
 `http://127.0.0.1:8081` and `http://127.0.0.1:8082`. Prometheus is at
 `http://127.0.0.1:9090`.
+On first start, Grafana downloads the pinned Cassandra data source plugin.
+
+The dashboard includes a Cassandra alert-event table. Its default time range is
+today in UTC. Choose one UTC day in the time picker to view up to the 100 newest
+`TRIGGERED` and `RESOLVED` events for that day. Cassandra stores events by UTC
+day, so the table queries one partition at a time.
 
 The local containers are not separate computers, so their readings are not
 independent machine metrics. On macOS with Docker Desktop, the containers run
@@ -94,6 +100,14 @@ with replication suitable for that cluster, create the alert tables from
 migration before starting agents. Grant the agent account access only to the
 required keyspace and tables.
 
+Grafana also needs read-only access to `alert_events`. Create a separate
+Cassandra account with `SELECT` permission on that table, then set
+`GRAFANA_CASSANDRA_URL`, `GRAFANA_CASSANDRA_KEYSPACE`,
+`GRAFANA_CASSANDRA_USER`, and `GRAFANA_CASSANDRA_PASSWORD` in the central
+server's ignored `.env` file. The Grafana Cassandra plugin uses these settings
+to query the selected day's event rows. The local demo uses its unauthenticated
+loopback-only Cassandra service.
+
 On each monitored Linux machine, make a separate `.env.agent` from
 `deploy/agent.env.example`. Set a unique `MONITOR_NODE_ID`, the central
 Cassandra address and datacenter, and the Cassandra service credentials. Then
@@ -115,10 +129,10 @@ endpoint off the public Internet.
 Prometheus scrapes each agent's separate `/metrics` endpoint every five seconds.
 Grafana shows CPU, memory, swap, disk, load average, process count, node
 availability, and active-alert state by node. Prometheus keeps the sampled
-alert-state graph for 15 days. Cassandra retains the discrete alert transition
-history, with a `node_id` on each new event. Kafka is not part of this setup:
-Prometheus pulls small metric snapshots directly, so a message broker would add
-another service without solving a current need.
+alert-state graph for 15 days. The Cassandra table panel shows the discrete
+alert transition history, with a `node_id` on each new event. Kafka is not part
+of this setup: Prometheus pulls small metric snapshots directly, so a message
+broker would add another service without solving a current need.
 
 Run the tests with:
 

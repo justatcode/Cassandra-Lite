@@ -396,6 +396,43 @@
       ],
       "title": "Active alerts",
       "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "cassandra-alert-history"
+      },
+      "description": "Choose a single UTC day in the dashboard time picker. This table shows up to 100 of the newest Cassandra events for that day.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 46
+      },
+      "id": 11,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "alias": "",
+          "columnId": " ",
+          "columnTime": " ",
+          "columnValue": " ",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "cassandra-alert-history"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "refId": "A",
+          "target": "SELECT node_id, event_timestamp, event_type, metric, value, threshold, severity, message FROM alert_events WHERE event_date = '${__to:date:YYYY-MM-DD}' LIMIT 100",
+          "type": "timeserie"
+        }
+      ],
+      "title": "Alert event history (Cassandra)",
+      "type": "table"
     }
   ],
   "refresh": "10s",
@@ -428,10 +465,10 @@
     ]
   },
   "time": {
-    "from": "now-1h",
+    "from": "now/d",
     "to": "now"
   },
-  "timezone": "browser",
+  "timezone": "utc",
   "title": "Host monitor",
   "uid": "host-monitor",
   "version": 1

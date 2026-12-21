@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: Cassandra alert history
+    uid: cassandra-alert-history
+    type: hadesarchitect-cassandra-datasource
+    access: proxy
+    url: ${GRAFANA_CASSANDRA_URL}
+    jsonData:
+      keyspace: ${GRAFANA_CASSANDRA_KEYSPACE}
+      consistency: ONE
+      user: ${GRAFANA_CASSANDRA_USER}
+    secureJsonData:
+      password: ${GRAFANA_CASSANDRA_PASSWORD}
+    editable: false
