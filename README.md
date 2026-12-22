@@ -283,5 +283,33 @@ curl -X PATCH http://127.0.0.1:8080/api/v1/config \
 ```
 
 The defaults are 85% CPU, 90% memory, 90% disk, and 75% swap. Alerts are
-reported when a metric reaches or exceeds its threshold. This service does not
-send notifications.
+reported when a metric reaches or exceeds its threshold.
+
+## Local dashboard and optional email
+
+Open http://127.0.0.1:8080/ on the monitored machine. The dashboard refreshes
+every five seconds. CPU history is local to the browser tab. The five latest
+events for today (UTC) come from Cassandra and can include other nodes.
+Latest AI advice may refer to an earlier incident. It never executes actions.
+
+Email is off by default. For authenticated STARTTLS, set these environment
+variables on the running monitor using your approved secret manager or local
+shell. Never commit passwords. For Docker, pass them to the agent container.
+
+| Variable | Purpose |
+| --- | --- |
+| SPRING_PROFILES_ACTIVE | Include the alertmail profile |
+| SMTP_HOST, SMTP_PORT | SMTP server and port (default 587) |
+| SMTP_USERNAME, SMTP_PASSWORD | Credentials for the sending account |
+| ALERT_FROM | Authorized sender address |
+| ALERT_TO | One recipient address |
+
+Restart the application. Each new TRIGGERED or RESOLVED event queues one
+plain-text email independently of the dashboard and AI advisor. Delivery is
+best effort. Failed sends and queue overflows are logged without retries.
+Pending mail can be lost on shutdown.
+
+Run `mvn test` for backend tests. To check delivery, use an approved test
+inbox on a development machine. Record the memory threshold, lower it below
+the current reading for two samples, then restore it. Check for one trigger
+and one recovery if usage is below the restored threshold.

@@ -1,0 +1,35 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f9;color:#16293c;font:15px/1.5 system-ui,sans-serif}
+header{background:#132b40;color:white}
+nav,main{width:min(1060px,92%);margin:auto}
+nav,.row{display:flex;align-items:center;justify-content:space-between}
+nav{height:68px;justify-content:start;gap:12px;font-weight:650;font-size:19px}
+.logo{background:#75efd4;color:#123346;font:700 31px/34px system-ui;text-align:center;width:36px;border-radius:10px}
+small{margin-left:auto;color:#c4d7e5;font-weight:400}
+main{padding:30px 0}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,4vw,32px);letter-spacing:-1px}
+h2{font-size:18px}
+button,.panel,article{background:white;border:1px solid #dae3eb;border-radius:15px;padding:21px}
+button{padding:9px 14px;font:inherit;color:inherit;border-radius:9px;cursor:pointer}
+button:hover{background:#e4f5f2}
+p,footer,.panel .row span,article div{font-size:14px;color:#52677b}
+#status{margin:6px 0 22px}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+strong{display:block;font-size:32px;letter-spacing:-1px;margin:8px 0}
+progress{width:100%;height:9px;display:block;margin:10px 0 12px;appearance:none;border:none;background:#e7edf3;border-radius:8px;overflow:hidden}
+progress::-webkit-progress-bar{background:#e7edf3}
+progress::-webkit-progress-value{background:var(--accent,#098576)}
+progress::-moz-progress-bar{background:var(--accent,#098576)}
+.high,.error{color:#b33817;--accent:#d95229}
+.panel,footer{margin-top:18px}
+svg{width:100%;margin-top:15px;fill:#52677b;font-size:13px}
+#alerts>div{margin-top:12px;padding:12px;border-radius:8px;background:#fff1e9}
+#alerts>p{margin-top:10px;color:#087464}
+footer{text-align:center}
+@media(max-width:700px){section{grid-template-columns:1fr 1fr;gap:10px}article,.panel{padding:14px}strong{font-size:26px}svg{font-size:18px}.panel .row span,article div{font-size:12px}}
+
+#advice,#events{margin-top:10px;overflow-wrap:anywhere}
+#events div{border-top:1px solid #e2e9ee;padding:12px 0;font-size:14px}
+#events div:first-child{border:0}
+#events .resolved{color:#087464}
